@@ -12,6 +12,7 @@
 - Visão geral: entradas confirmadas, despesas pagas, contas pendentes e resultado **registrado**, não saldo bancário.
 - Lançamentos em centavos: despesas, receitas, data, categoria, pagador e vencimento.
 - Orçamentos por mês e categoria; metas de economia declaradas manualmente.
+- **Contas Fixas:** cadastrar despesas recorrentes, valor previsto, dia de vencimento, categoria e responsável; ativar/desativar; lançar cada competência como conta a pagar e confirmar pagamento. Lançamento mensal idempotente, inclusive em dois celulares.
 - Tarefas familiares com responsáveis e prazos.
 - Interface responsiva para celulares, tablet e notebook.
 
@@ -49,6 +50,15 @@ npm run dev
 - O projeto só tem uma família operacional (`home`), não há registro público, nem modo demo com gravação.
 - Não integramos dados empresariais ao controle familiar.
 - O conjunto de testes automatizados não substitui testes de regras no **Firebase Emulator** nem autenticação real com as duas contas. Esses testes end-to-end são **pendentes** até existir um projeto Firebase conectado.
+
+## Regras das contas fixas
+
+- A previsão não entra no saldo; somente a ocorrência do mês entra como despesa pendente, e apenas o pagamento confirmado entra como despesa paga.
+- Dia 29, 30 ou 31 em mês curto usa o último dia válido, sem deslocar a conta para o mês seguinte.
+- A ocorrência de uma conta em um mês tem ID determinístico no Firestore e é criada em transação atômica, para impedir duplicação por cliques ou celulares simultâneos.
+- Alterar ou desativar o cadastro não remove o histórico financeiro já registrado.
+- A coleção `fixed_bills` tem as mesmas restrições de família ativa e auditoria de autoria previstas em `firestore.rules`.
+- Testes em `tests/fixed-bills.test.mjs`; testes reais com dois usuários e Firestore Emulator continuam pendentes até o projeto Firebase ser conectado.
 
 ## Próximos passos
 Depois de validar o acesso dos dois: exclusão lógica auditável, rotinas de backup, comprovantes em armazenamento privado, calendário e alertas conforme necessidade.
