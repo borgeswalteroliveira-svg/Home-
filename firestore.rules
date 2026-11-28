@@ -1,0 +1,126 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Projeto exclusivo da família. Nenhum navegador cria sua própria autorização.
+    function memberPath(uid) {
+      return /databases/$(database)/documents/families/home/members/$(uid);
+    }
+    function member() {
+      return request.auth != null
+        && exists(memberPath(request.auth.uid))
+        && get(memberPath(request.auth.uid)).data.active == true;
+    }
+    function person(uid) {
+      return uid == null || (uid is string && exists(memberPath(uid))
+        && get(memberPath(uid)).data.active == true);
+    }
+    function textBetween(value,min,max) {
+      return value is string && value.size() >= min && value.size() <= max;
+    }
+    function dateOrNull(value) {
+      return value == null || (value is string && value.matches('^\\d{4}-\\d{2}-\\d{2}$'));
+    }
+    function amount(value,allowZero) {
+      return value is int && value >= (allowZero?0:1) && value <= 999999999999;
+    }
+    function created(data) {
+      return member()
+        && data.family_id == 'home'
+        && data.created_by == request.auth.uid
+        && data.created_at is string
+        && data.updated_at is string;
+    }
+    function unchangedIdentity(data) {
+      return member()
+        && data.family_id == resource.data.family_id
+        && data.created_by == resource.data.created_by
+        && data.created_at == resource.data.created_at
+        && data.updated_at is string;
+    }
+    function validTransaction(data) {
+      return data.keys().hasOnly(['family_id','created_by','created_at','updated_at','kind','title','category','amount_cents','occurred_on','due_on','is_settled','paid_by','notes'])
+        && data.keys().hasAll(['family_id','created_by','created_at','updated_at','kind','title','category','amount_cents','occurred_on','due_on','is_settled','paid_by','notes'])
+        && data.kind in ['income','expense']
+        && textBetween(data.title,2,120)
+        && textBetween(data.category,2,60)
+        && amount(data.amount_cents,false)
+        && dateOrNull(data.occurred_on) && data.occurred_on != null
+        && dateOrNull(data.due_on)
+        && data.is_settled is bool
+        && person(data.paid_by)
+        && (!data.is_settled || data.paid_by != null)
+        && (data.notes == null || textBetween(data.notes,0,800));
+    }
+    function validBudget(data) {
+      return data.keys().hasOnly(['family_id','created_by','created_at','updated_at','month','category','limit_cents'])
+        && data.keys().hasAll(['family_id','created_by','created_at','updated_at','month','category','limit_cents'])
+        && dateOrNull(data.month) && data.month.matches('^\\d{4}-\\d{2}-01$')
+        && textBetween(data.category,2,60)
+        && amount(data.limit_cents,true);
+    }
+    function validGoal(data) {
+      return data.keys().hasOnly(['family_id','created_by','created_at','updated_at','title','target_cents','saved_cents','due_on','notes'])
+        && data.keys().hasAll(['family_id','created_by','created_at','updated_at','title','target_cents','saved_cents','due_on','notes'])
+        && textBetween(data.title,2,120)
+        && amount(data.target_cents,false)
+        && amount(data.saved_cents,true)
+        && dateOrNull(data.due_on)
+        && (data.notes == null || textBetween(data.notes,0,800));
+    }
+    function validTask(data) {
+      return data.keys().hasOnly(['family_id','created_by','created_at','updated_at','title','category','due_on','assigned_to','done'])
+        && data.keys().hasAll(['family_id','created_by','created_at','updated_at','title','category','due_on','assigned_to','done'])
+        && textBetween(data.title,2,160)
+        && textBetween(data.category,2,60)
+        && dateOrNull(data.due_on)
+        && person(data.assigned_to)
+        && data.done is bool;
+    }
+
+    match /families/{familyId} {
+      allow read, write: if false;
+    }
+    match /families/{familyId}/members/{uid} {
+      // Apenas o Console Firebase/Admin SDK pode incluir ou alterar membros.
+      allow read: if familyId == 'home' && member();
+      allow create, update, delete: if false;
+    }
+    match /families/{familyId}/transactions/{id} {
+      allow read: if familyId == 'home' && member();
+      allow create: if familyId == 'home' && created(request.resource.data)
+        && validTransaction(request.resource.data);
+      allow update: if familyId == 'home' && unchangedIdentity(request.resource.data)
+        && validTransaction(request.resource.data);
+      allow delete: if false;
+    }
+    match /families/{familyId}/monthly_budgets/{id} {
+      allow read: if familyId == 'home' && member();
+      allow create: if familyId == 'home' && created(request.resource.data)
+        && validBudget(request.resource.data);
+      allow update: if familyId == 'home' && unchangedIdentity(request.resource.data)
+        && validBudget(request.resource.data)
+        && request.resource.data.month == resource.data.month
+        && request.resource.data.category == resource.data.category;
+      allow delete: if false;
+    }
+    match /families/{familyId}/family_goals/{id} {
+      allow read: if familyId == 'home' && member();
+      allow create: if familyId == 'home' && created(request.resource.data)
+        && validGoal(request.resource.data);
+      allow update: if familyId == 'home' && unchangedIdentity(request.resource.data)
+        && validGoal(request.resource.data);
+      allow delete: if false;
+    }
+    match /families/{familyId}/family_tasks/{id} {
+      allow read: if familyId == 'home' && member();
+      allow create: if familyId == 'home' && created(request.resource.data)
+        && validTask(request.resource.data);
+      allow update: if familyId == 'home' && unchangedIdentity(request.resource.data)
+        && validTask(request.resource.data);
+      allow delete: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
