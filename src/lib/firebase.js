@@ -17,8 +17,8 @@ const app=configured?initializeApp(options):null;
 const auth=app?getAuth(app):null;
 const db=app?getFirestore(app):null;
 const familyId="home";
-const familyCollection=name=>collection(db,"families",familyId,name);
-const recordRef=(name,id)=>doc(db,"families",familyId,name,id);
+const familyCollection=name=>collection(db,"families",familyId,name==="family_members"?"members":name);
+const recordRef=(name,id)=>doc(db,"families",familyId,name==="family_members"?"members":name,id);
 const userSession=user=>user?{user:{id:user.uid,email:user.email}}:null;
 const names=new Set(["family_members","transactions","monthly_budgets","family_goals","family_tasks"]);
 
