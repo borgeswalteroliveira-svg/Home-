@@ -12,8 +12,7 @@ export function fixedBillTransactionId(billId,month){
   return `fixa_${billId}_${month.replace("-","")}`;
 }
 export function fixedBillMonthSummary(bills,entries,month){
-  const monthly=entries.filter(x=>x.fixed_bill_month===month);
-  const byBill=new Map(monthly.map(x=>[x.fixed_bill_id,x]));
+  const byBill=new Map(bills.map(x=>[x.id,entries.find(e=>e.id===fixedBillTransactionId(x.id,month))]));
   const active=bills.filter(x=>x.active);
   const projected=active.reduce((n,x)=>n+Number(x.amount_cents||0),0);
   const alreadyRegistered=active.reduce((n,x)=>n+Number(byBill.get(x.id)?.amount_cents||0),0);
