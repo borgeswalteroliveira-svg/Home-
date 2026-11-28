@@ -17,5 +17,5 @@ export function fixedBillMonthSummary(bills,entries,month){
   const projected=active.reduce((n,x)=>n+Number(x.amount_cents||0),0);
   const alreadyRegistered=active.reduce((n,x)=>n+Number(byBill.get(x.id)?.amount_cents||0),0);
   const paid=active.reduce((n,x)=>n+(byBill.get(x.id)?.is_settled?Number(byBill.get(x.id)?.amount_cents||0):0),0);
-  return {projected,alreadyRegistered,paid,toRegister:active.filter(x=>!byBill.has(x.id)).length};
+  return {projected,alreadyRegistered,paid,toRegister:active.filter(x=>!byBill.get(x.id)).length};
 }
