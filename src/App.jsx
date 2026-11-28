@@ -6,6 +6,7 @@ import {
   CalendarCheck,ShieldCheck,Heart,Users,RefreshCw,Mail,Info,TrendingUp
 } from "lucide-react";
 import {configured,familyStore} from "./lib/firebase.js";
+import {authView} from "./lib/auth-view.js";
 import FixedBills from "./components/fixed-bills.jsx";
 import {
   brl,monthKey,monthAfter,monthBefore,monthLabel,localToday,dateBR,digitsToCents,
@@ -283,7 +284,7 @@ export default function App(){
     .eq("user_id",session.user.id).eq("active",true).maybeSingle()
     .then(({data,error})=>{if(active)setProfile(error?null:data||null);});
   return ()=>{active=false;};
- },[session?.user?.id]);
+ },[session?.user?.id,session===undefined]);
  const refresh=useCallback(async()=>{
   if(!profile?.family_id||!familyStore)return;
   setLoading(true);setIssue("");
@@ -303,10 +304,11 @@ export default function App(){
  },[profile?.family_id,month]);
  useEffect(()=>{if(profile?.family_id)refresh();},[profile?.family_id,refresh]);
  async function logout(){if(familyStore)await familyStore.auth.signOut();setSession(null);}
- if(!configured)return <Dashboard preview profile={{display_name:"Família"}} members={[]} entries={[]} budgets={[]} goals={[]} tasks={[]} fixedBills={[]} month={month} setMonth={setMonth} refresh={async()=>{}}/>;
- if(session===undefined||profile===undefined)return <div className="boot-screen"><div className="spinner"/><Logo/><p>Preparando nossa casa...</p></div>;
- if(!session)return <Login/>;
- if(!profile)return <PendingAccess email={session.user.email} logout={logout}/>;
+ const view=authView(configured,session,profile);
+ if(view==="preview")return <Dashboard preview profile={{display_name:"Família"}} members={[]} entries={[]} budgets={[]} goals={[]} tasks={[]} fixedBills={[]} month={month} setMonth={setMonth} refresh={async()=>{}}/>;
+ if(view==="loading")return <div className="boot-screen"><div className="spinner"/><Logo/><p>Preparando nossa casa...</p></div>;
+ if(view==="login")return <Login/>;
+ if(view==="pending")return <PendingAccess email={session.user.email} logout={logout}/>;
  return <>{issue&&<div className="global-error" role="alert">{issue}<button onClick={refresh}><RefreshCw size={16}/> Tentar novamente</button></div>}
   <Dashboard profile={profile} members={members} entries={entries} budgets={budgets} goals={goals} tasks={tasks} fixedBills={fixedBills} month={month} setMonth={setMonth} refresh={refresh} loading={loading} logout={logout}/></>;
 }
