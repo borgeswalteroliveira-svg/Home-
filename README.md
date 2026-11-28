@@ -1,70 +1,54 @@
 # WERK HOME
 
-**Nossa vida, nosso legado.** Painel familiar para **dois acessos individuais** que compartilham informações financeiras, orçamento, metas e tarefas.
+**Nossa vida, nosso legado.** Aplicativo familiar independente, desenhado para dois acessos individuais e dados financeiros compartilhados. Este repositório contém apenas **código**, não credenciais nem dados particulares.
 
-> O repositório começou público. Antes do uso com dados reais, altere a visibilidade do GitHub para **Private**. Nunca publique extratos, e-mails, senhas, tokens, comprovantes nem variáveis de ambiente.
+## Estado atual
+- **Site de prévia:** https://werk-home.vercel.app — somente layout, sem dados nem gravações enquanto o Firebase não estiver configurado.
+- **GitHub:** altere este repositório para **Private**. Repositório privado **não** impede acesso ao aplicativo publicado.
+- **Firebase:** integração preparada em código, mas um projeto Firebase próprio ainda precisa ser criado/conectado, ter Auth, Firestore e regras implantadas.
+- **PMD Jobs / WERK-AGRO:** absolutamente separados; o WERK HOME não compartilha os bancos desses projetos.
 
-## Entregue na versão inicial
-
-- Dashboard com receitas recebidas, despesas pagas, contas pendentes e resultado do mês. O resultado **não** é saldo bancário.
-- Lançamentos em reais (centavos no banco), receitas e despesas, data de competência, vencimento, situação e responsável.
-- Orçamento por categoria e mês, com comparativo entre previsto e gasto.
-- Metas familiares com progresso informado manualmente.
-- Rotina compartilhada com tarefas, prazos e responsáveis.
-- Layout responsivo para celular, tablet e notebook; logo e identidade WERK HOME.
-- Login individual via link de e-mail; RLS garante acesso somente a usuários vinculados à família.
-- Prévia visual segura quando ainda não existem variáveis de ambiente: nenhum lançamento é salvo nessa condição.
+## Módulos
+- Visão geral: entradas confirmadas, despesas pagas, contas pendentes e resultado **registrado**, não saldo bancário.
+- Lançamentos em centavos: despesas, receitas, data, categoria, pagador e vencimento.
+- Orçamentos por mês e categoria; metas de economia declaradas manualmente.
+- Tarefas familiares com responsáveis e prazos.
+- Interface responsiva para celulares, tablet e notebook.
 
 ## Arquitetura
 
-- **GitHub**: código; não armazena dados da família.
-- **Vercel**: site; variável pública com URL e chave anon/publishable do projeto Supabase.
-- **Supabase separado**: autenticação, registros e políticas de segurança (RLS).
-- Não integrar com PMD Jobs ou WERK CONTROL sem aprovação específica.
+React + Vite + Firebase Authentication (e-mail/senha) + Cloud Firestore + regras rigorosas + Vercel.
 
-## Desenvolvimento
+O código **não possui criação de contas**. Uma conta autenticada **não** recebe acesso automaticamente: a inclusão na família exige documento administrativo em `families/home/members/{uid}`. O aplicativo não consegue escrever ou alterar documentos de integrantes. As regras liberam leitura/escrita da base financeira apenas quando o UID autenticado constar como integrante ativo. O projeto familiar tem **no máximo duas contas autorizadas por procedimento administrativo**.
 
-Requer Node.js 22+.
+## Como ativar — sem compartilhar senhas no chat nem no GitHub
 
-~~~bash
+1. Crie um **novo projeto Firebase**, exclusivamente para WERK HOME. Selecione o plano Spark quando oferecido e confira os limites/custos no próprio Console. Não reutilize PMD Jobs ou WERK-AGRO.
+2. Em **Build > Authentication > Sign-in method**, ative **Email/Password**. Em **Users**, crie somente os dois usuários autorizados. Cada um deve definir/receber suas próprias credenciais por canal privado. O projeto não deve permitir acesso financeiro a qualquer outro usuário.
+3. Em **Build > Firestore Database**, crie o banco (modo produção, regras inicialmente fechadas, região apropriada). Aplique o conteúdo do arquivo `firestore.rules` pela aba Rules e clique Publish **antes de criar lançamentos reais**. A implantação também pode usar o Firebase CLI com `firebase.json` após autenticação da conta.
+4. Em Firestore, crie o documento `families/home` (pode ter o campo `name: "Família"`). Na subcoleção **`families/home/members`**, crie exatamente dois documentos cujo **ID é o UID real** de cada usuário no Firebase Authentication. Campos de cada um: `display_name` (texto), `role` (`owner` ou `member`), `active` (booleano `true`). Nunca use e-mail como ID ou copie um UID inventado.
+5. No projeto Firebase, registre um **Web app** e obtenha a configuração pública. Na Vercel, projeto `werk-home`, configure as quatro variáveis `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` para produção e prévia. Essas variáveis são configurações públicas; **nunca** adicione private key, service account, senhas ou tokens ao frontend.
+6. No Firebase Authentication, adicione `werk-home.vercel.app` aos **domínios autorizados** quando aplicável. Publique uma nova versão na Vercel após configurar o ambiente. O site deixará o modo de prévia e exigirá login.
+7. **Teste obrigatório:** primeiro integrante entra, registra despesa de teste, segundo integrante entra no outro celular e a vê; segunda pessoa edita, primeira confirma. Confirme bloqueio completo de usuário não autorizado (regras Firestore e login). Teste também valores centavos, limites de orçamento, marcação como pago e restrição a registros de outro grupo.
+8. Antes do uso contínuo, configurar backup/exportação e testar recuperação. A versão inicial **não permite exclusões físicas** de lançamentos pelo navegador.
+
+### Variáveis públicas (desenvolvimento)
+Copie `.env.example` para `.env.local`, preenchendo **somente** as quatro variáveis públicas citadas. Nunca versionar `.env.local`.
+
+```bash
 npm install
-cp .env.example .env.local
-npm run dev
 npm test
 npm run build
-~~~
+npm run dev
+```
 
-Variáveis Vite:
-- **VITE_SUPABASE_URL**: URL do projeto WERK HOME, não PMD Jobs.
-- **VITE_SUPABASE_ANON_KEY**: chave pública publishable/anon; nunca usar service_role ou secret.
-- Não colar valores reais no GitHub.
+## Segurança
+- A aplicação publica o **frontend**, não a base de dados.
+- `firestore.rules` proíbe criação/edição de integrantes pelo navegador; apenas administrador no Console/SDK pode vincular pessoas.
+- As operações financeiras exigem vínculo ativo, dados válidos e preservação do autor original.
+- O projeto só tem uma família operacional (`home`), não há registro público, nem modo demo com gravação.
+- Não integramos dados empresariais ao controle familiar.
+- O conjunto de testes automatizados não substitui testes de regras no **Firebase Emulator** nem autenticação real com as duas contas. Esses testes end-to-end são **pendentes** até existir um projeto Firebase conectado.
 
-## Ativação do uso conjunto (pendente)
-
-1. Confirmar em qual **organização Supabase** criar um **projeto exclusivo WERK HOME**, observando qualquer custo informado pelo provedor.
-2. Criar o projeto Supabase na região desejada, sem compartilhar dados com PMD Jobs.
-3. Executar o script **supabase/schema.sql** apenas nesse projeto. Verificar todas as tabelas com RLS e nenhum dado acessível a usuário não aprovado.
-4. Criar uma família: insert into public.families(name) values ('Nossa família') returning id;
-5. Criar/convidar **dois usuários** por e-mail em **Authentication > Users**. Não disponibilizar cadastro público. Depois de cada usuário existir em Auth, inserir na tabela family_members com o family_id retornado, user_id correspondente ao e-mail certo, display_name e role (owner/member). **Não colocar e-mails no código.**
-6. Configurar URL do site e redirect de login no Auth, com e-mail OTP habilitado.
-7. Cadastrar na Vercel VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY como variáveis de ambiente para preview/produção; atualizar a publicação.
-8. Testar com os dois acessos: criar e visualizar um lançamento; terceiros não conseguem ler nem gravar registros.
-9. Ativar backups e testar restauração antes do uso financeiro recorrente.
-
-**Importante:** só há um grupo familiar no MVP; novos usuários não se registram sozinhos. A tabela family_members limita o máximo a dois acessos.
-
-## Regras de gestão
-
-- Registro não pago **não** conta como saída confirmada.
-- Gastos empresariais e gastos pessoais são bases distintas.
-- Indicadores dependem de lançamentos; nunca gerar dados fictícios.
-- Cada despesa identifica competência, categoria, pagador ou status de pendência e data.
-- Ninguém fora dos dois acessos autorizados recebe permissão de leitura ou escrita.
-- Progresso de metas é declaratório, não um valor depositado confirmado.
-
-## Próximos incrementos
-
-- Anulação auditável de lançamentos, com motivo.
-- Backup automático e restauração verificada.
-- Upload privado de comprovantes, após revisão de segurança do Supabase Storage.
-- Compromissos de calendário e alertas, após definir consentimento/notificações.
+## Próximos passos
+Depois de validar o acesso dos dois: exclusão lógica auditável, rotinas de backup, comprovantes em armazenamento privado, calendário e alertas conforme necessidade.
