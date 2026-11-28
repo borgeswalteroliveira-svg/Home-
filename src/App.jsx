@@ -5,7 +5,7 @@ import {
   Sparkles,Check,CheckCircle2,Search,SlidersHorizontal,X,Trash2,Edit3,
   CalendarCheck,ShieldCheck,Heart,Users,RefreshCw,Mail,Info,TrendingUp
 } from "lucide-react";
-import {configured,supabase} from "./lib/supabase.js";
+import {configured,familyStore} from "./lib/firebase.js";
 import {
   brl,monthKey,monthAfter,monthBefore,monthLabel,localToday,dateBR,digitsToCents,
   expenseCategories,incomeCategories,taskCategories,aggregate,byCategory
@@ -38,21 +38,22 @@ function MoneyInput({value,onChange,label}){
 }
 function Login({sessionChanged}){
  const [email,setEmail]=useState("");
+ const [password,setPassword]=useState("");
  const [sending,setSending]=useState(false);
  const [message,setMessage]=useState("");
  async function send(event){
   event.preventDefault();
   setSending(true);setMessage("");
   try{
-    const {error}=await supabase.auth.signInWithOtp({email:email.trim().toLowerCase(),options:{shouldCreateUser:false,emailRedirectTo:window.location.origin}});
+    const {error}=await familyStore.auth.signInWithPassword({email:email.trim().toLowerCase(),password});
     if(error)throw error;
-    setMessage("Verifique sua caixa de entrada. Enviamos um link de acesso, caso seu e-mail esteja autorizado.");
+    setMessage("");
   }catch{
-    setMessage("Não foi possível enviar o acesso. Verifique se seu e-mail já foi convidado e tente novamente.");
+    setMessage("Não foi possível entrar. Confira as credenciais e sua autorização familiar.");
   }finally{setSending(false);}
  }
  return <div className="auth-screen"><div className="auth-brand"><Logo/><div className="auth-illustration"><House size={68} strokeWidth={1.15}/><span className="auth-halo halo-a"/><span className="auth-halo halo-b"/></div><h1>Um lugar para cuidar do que importa.</h1><p>Uma central compartilhada, construída para organizar as finanças, os planos e a rotina da família com tranquilidade.</p><div className="auth-trust"><ShieldCheck size={17}/> Acesso restrito a dois integrantes autorizados</div></div>
-   <section className="auth-form-card"><span className="eyebrow">BEM-VINDOS À NOSSA CASA</span><h2>Entrar no WERK HOME</h2><p>Use o seu e-mail individual para receber um link seguro de acesso.</p><form onSubmit={send} className="auth-fields"><label className="field">Seu e-mail<input type="email" required autoComplete="email" placeholder="seuemail@exemplo.com" value={email} onChange={event=>setEmail(event.target.value)}/></label><button type="submit" className="button primary block" disabled={sending}><Mail size={17}/>{sending?"Enviando...":"Receber link de acesso"}</button></form>{message&&<p className="auth-message" role="status">{message}</p>}<small>Não existe cadastro público. O acesso é liberado individualmente pelo administrador da família.</small></section>
+   <section className="auth-form-card"><span className="eyebrow">BEM-VINDOS À NOSSA CASA</span><h2>Entrar no WERK HOME</h2><p>Use seu e-mail e senha individuais. Somente os dois integrantes vinculados à família conseguem acessar os registros.</p><form onSubmit={send} className="auth-fields"><label className="field">Seu e-mail<input type="email" required autoComplete="email" placeholder="seuemail@exemplo.com" value={email} onChange={event=>setEmail(event.target.value)}/></label><label className="field">Sua senha<input type="password" required minLength={6} autoComplete="current-password" value={password} onChange={event=>setPassword(event.target.value)} placeholder="Senha individual"/></label><button type="submit" className="button primary block" disabled={sending}><LockKeyhole size={17}/>{sending?"Entrando...":"Entrar no painel"}</button></form>{message&&<p className="auth-message" role="status">{message}</p>}<small>Não existe cadastro público. O acesso é liberado individualmente pelo administrador da família.</small></section>
  </div>;
 }
 function PendingAccess({email,logout}){
@@ -149,9 +150,9 @@ function Dashboard({profile,members,entries,budgets,goals,tasks,month,setMonth,r
    try{
      const data={...payload,family_id:profile.family_id};
      let query;
-     if(upsert)query=supabase.from(table).upsert(data,{onConflict:"family_id,month,category"});
-     else if(id)query=supabase.from(table).update(payload).eq("id",id).eq("family_id",profile.family_id);
-     else query=supabase.from(table).insert(data);
+     if(upsert)query=familyStore.from(table).upsert(data,{onConflict:"family_id,month,category"});
+     else if(id)query=familyStore.from(table).update(payload).eq("id",id).eq("family_id",profile.family_id);
+     else query=familyStore.from(table).insert(data);
      const {error}=await query;
      if(error)throw error;
      setModal(null);
@@ -164,13 +165,13 @@ function Dashboard({profile,members,entries,budgets,goals,tasks,month,setMonth,r
    if(!window.confirm("Confirmar que esta despesa foi paga?"))return;
    setBusy(true);
    try{
-     const {error}=await supabase.from("transactions").update({is_settled:true,paid_by:profile.user_id}).eq("id",entry.id).eq("family_id",profile.family_id);
+     const {error}=await familyStore.from("transactions").update({is_settled:true,paid_by:profile.user_id}).eq("id",entry.id).eq("family_id",profile.family_id);
      if(error)throw error;await refresh();setNotice("Pagamento registrado.");
    }catch(err){reportError(err);}finally{setBusy(false);}
  }
  async function toggleTask(task){
    if(preview)return;
-   const {error}=await supabase.from("family_tasks").update({done:!task.done}).eq("id",task.id).eq("family_id",profile.family_id);
+   const {error}=await familyStore.from("family_tasks").update({done:!task.done}).eq("id",task.id).eq("family_id",profile.family_id);
    if(error)reportError(error);else await refresh();
  }
  const firstName=profile?.display_name?.split(" ")[0]||"Família";
@@ -264,31 +265,31 @@ export default function App(){
  const [loading,setLoading]=useState(false);
  const [issue,setIssue]=useState("");
  useEffect(()=>{
-  if(!supabase)return;
+  if(!familyStore)return;
   let mounted=true;
-  supabase.auth.getSession().then(({data})=>{if(mounted)setSession(data.session||null);}).catch(()=>{if(mounted)setSession(null);});
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>{if(mounted)setSession(next||null);});
+  familyStore.auth.getSession().then(({data})=>{if(mounted)setSession(data.session||null);}).catch(()=>{if(mounted)setSession(null);});
+  const {data:{subscription}}=familyStore.auth.onAuthStateChange((_event,next)=>{if(mounted)setSession(next||null);});
   return ()=>{mounted=false;subscription.unsubscribe();};
  },[]);
  useEffect(()=>{
   if(!session?.user){setProfile(session===undefined?undefined:null);return;}
   let active=true;
   setProfile(undefined);
-  supabase.from("family_members").select("user_id,family_id,display_name,role,active")
+  familyStore.from("family_members").select("user_id,family_id,display_name,role,active")
     .eq("user_id",session.user.id).eq("active",true).maybeSingle()
     .then(({data,error})=>{if(active)setProfile(error?null:data||null);});
   return ()=>{active=false;};
  },[session?.user?.id]);
  const refresh=useCallback(async()=>{
-  if(!profile?.family_id||!supabase)return;
+  if(!profile?.family_id||!familyStore)return;
   setLoading(true);setIssue("");
   const from=month+"-01",to=monthAfter(month)+"-01";
   const [people,records,budgetRows,goalRows,taskRows]=await Promise.all([
-   supabase.from("family_members").select("user_id,display_name,role").eq("family_id",profile.family_id).eq("active",true),
-   supabase.from("transactions").select("*").eq("family_id",profile.family_id).gte("occurred_on",from).lt("occurred_on",to).order("occurred_on",{ascending:false}).limit(1000),
-   supabase.from("monthly_budgets").select("*").eq("family_id",profile.family_id).eq("month",from),
-   supabase.from("family_goals").select("*").eq("family_id",profile.family_id).order("created_at",{ascending:false}).limit(100),
-   supabase.from("family_tasks").select("*").eq("family_id",profile.family_id).order("created_at",{ascending:false}).limit(300),
+   familyStore.from("family_members").select("user_id,display_name,role").eq("family_id",profile.family_id).eq("active",true),
+   familyStore.from("transactions").select("*").eq("family_id",profile.family_id).gte("occurred_on",from).lt("occurred_on",to).order("occurred_on",{ascending:false}).limit(1000),
+   familyStore.from("monthly_budgets").select("*").eq("family_id",profile.family_id).eq("month",from),
+   familyStore.from("family_goals").select("*").eq("family_id",profile.family_id).order("created_at",{ascending:false}).limit(100),
+   familyStore.from("family_tasks").select("*").eq("family_id",profile.family_id).order("created_at",{ascending:false}).limit(300),
   ]);
   const errors=[people,records,budgetRows,goalRows,taskRows].filter(r=>r.error);
   if(errors.length){setIssue("Não foi possível carregar todos os dados. Confira sua conexão e atualize.");}
@@ -296,7 +297,7 @@ export default function App(){
   setLoading(false);
  },[profile?.family_id,month]);
  useEffect(()=>{if(profile?.family_id)refresh();},[profile?.family_id,refresh]);
- async function logout(){if(supabase)await supabase.auth.signOut();setSession(null);}
+ async function logout(){if(familyStore)await familyStore.auth.signOut();setSession(null);}
  if(!configured)return <Dashboard preview profile={{display_name:"Família"}} members={[]} entries={[]} budgets={[]} goals={[]} tasks={[]} month={month} setMonth={setMonth} refresh={async()=>{}}/>;
  if(session===undefined||profile===undefined)return <div className="boot-screen"><div className="spinner"/><Logo/><p>Preparando nossa casa...</p></div>;
  if(!session)return <Login/>;
