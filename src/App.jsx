@@ -6,6 +6,7 @@ import {
   CalendarCheck,ShieldCheck,Heart,Users,RefreshCw,Mail,Info,TrendingUp
 } from "lucide-react";
 import {configured,familyStore} from "./lib/firebase.js";
+import FixedBills from "./components/fixed-bills.jsx";
 import {
   brl,monthKey,monthAfter,monthBefore,monthLabel,localToday,dateBR,digitsToCents,
   expenseCategories,incomeCategories,taskCategories,aggregate,byCategory
@@ -14,6 +15,7 @@ import {
 const nav=[
   {id:"overview",label:"Visão geral",Icon:LayoutDashboard},
   {id:"ledger",label:"Lançamentos",Icon:ReceiptText},
+  {id:"fixed",label:"Contas fixas",Icon:CalendarCheck},
   {id:"budget",label:"Orçamento e metas",Icon:Target},
   {id:"tasks",label:"Rotina da casa",Icon:CalendarDays},
 ];
@@ -123,7 +125,7 @@ function TaskForm({task,members,onSubmit,busy}){
  </form>;
 }
 
-function Dashboard({profile,members,entries,budgets,goals,tasks,month,setMonth,refresh,preview=false,loading=false,logout}){
+function Dashboard({profile,members,entries,budgets,goals,tasks,fixedBills,month,setMonth,refresh,preview=false,loading=false,logout}){
  const [tab,setTab]=useState("overview");
  const [modal,setModal]=useState(null);
  const [busy,setBusy]=useState(false);
@@ -204,7 +206,7 @@ function Dashboard({profile,members,entries,budgets,goals,tasks,month,setMonth,r
     <main className="content">
      {preview&&<div className="preview-warning"><Info size={18}/><div><strong>Prévia da estrutura</strong><span>O painel ainda não está conectado ao banco privado. Os valores abaixo são vazios e nenhum lançamento será armazenado.</span></div></div>}
      {notice&&<div className="notice" role="status"><Info size={17}/><span>{notice}</span><button className="icon-button" type="button" onClick={()=>setNotice("")} aria-label="Fechar aviso"><X size={15}/></button></div>}
-     <div className="page-top"><div><p className="eyebrow">AQUI A VIDA ACONTECE</p><h1>{tab==="overview"?"Nossa família, em ordem.":tab==="ledger"?"Cada real, no lugar certo.":tab==="budget"?"Planos que viram realidade.":"Nossa rotina, mais leve."}</h1><p className="page-desc">{tab==="overview"?"Uma visão clara das finanças, dos compromissos e dos sonhos compartilhados.":tab==="ledger"?"Todos os lançamentos da família, com identificação de quem registrou e quem pagou.":tab==="budget"?"Definam limites e acompanhem metas com números reais, sem misturar com a empresa.":"Organizem juntos o que precisa ser feito na casa e na família."}</p></div>
+     <div className="page-top"><div><p className="eyebrow">AQUI A VIDA ACONTECE</p><h1>{tab==="overview"?"Nossa família, em ordem.":tab==="ledger"?"Cada real, no lugar certo.":tab==="budget"?"Planos que viram realidade.":tab==="fixed"?"Contas fixas, sem surpresas.":"Nossa rotina, mais leve."}</h1><p className="page-desc">{tab==="overview"?"Uma visão clara das finanças, dos compromissos e dos sonhos compartilhados.":tab==="ledger"?"Todos os lançamentos da família, com identificação de quem registrou e quem pagou.":tab==="budget"?"Definam limites e acompanhem metas com números reais, sem misturar com a empresa.":tab==="fixed"?"Registrem compromissos mensais e acompanhem seus vencimentos.":"Organizem juntos o que precisa ser feito na casa e na família."}</p></div>
        <div className="month-switch"><button type="button" onClick={()=>setMonth(monthBefore(month))} aria-label="Mês anterior"><ChevronLeft size={18}/></button><span>{monthLabel(month)}</span><button type="button" onClick={()=>setMonth(monthAfter(month))} aria-label="Próximo mês"><ChevronRight size={18}/></button></div>
      </div>
      {tab==="overview"&&<>
@@ -230,6 +232,7 @@ function Dashboard({profile,members,entries,budgets,goals,tasks,month,setMonth,r
        {filtered.length?<div className="entry-list">{filtered.map(rowEntry)}</div>:<Empty title="Nenhum lançamento encontrado" description="Registre uma despesa ou receita ou mude os filtros." button="Adicionar lançamento" onClick={()=>showModal("entry")}/>}
        {pending.length>0&&<div className="due-block"><div className="section-heading"><h3>Contas ainda não pagas</h3><span className="pill amber">{pending.length} pendente(s)</span></div>{pending.map(t=><div className="due-row" key={t.id}><div><strong>{t.title}</strong><small>Vence em {t.due_on?dateBR(t.due_on):"data não informada"}</small></div><strong>{brl(t.amount_cents)}</strong><button className="button small secondary" disabled={busy||preview} onClick={()=>markPaid(t)}>Marcar pago</button></div>)}</div>}
       </section>}
+      {tab==="fixed"&&<FixedBills bills={fixedBills} entries={entries} members={members} profile={profile} month={month} refresh={refresh} preview={preview}/>}
       {tab==="budget"&&<div className="planning-grid"><section className="surface"><div className="section-heading"><div><span className="eyebrow">NOSSO LIMITE</span><h2>Orçamento por categoria</h2></div><span className="pill">{monthLabel(month)}</span></div>
        <div className="budget-summary"><span>Limite definido</span><strong>{brl(totalAllocated)}</strong><small>{brl(monthSpent)} em despesas pagas neste mês</small></div>
        <div className="budgets-list">{expenseCategories.map(cat=>{const item=budgetMap.get(cat.name);const spent=categories.find(x=>x.name===cat.name)?.amount||0;const max=Number(item?.limit_cents||0);const percentage=max?Math.min(100,spent/max*100):0;return <button type="button" className="budget-item" onClick={()=>showModal("budget",item,cat.name)} key={cat.name}><div className="budget-head"><span><i style={{background:cat.color}} className="cat-dot"/>{cat.name}</span><strong>{brl(spent)} <small>/ {max?brl(max):"Definir limite"}</small></strong></div><div className="progress"><span style={{width:percentage+"%",background:max&&spent>max?"#b86c62":cat.color}}/></div></button>})}</div>
@@ -244,7 +247,7 @@ function Dashboard({profile,members,entries,budgets,goals,tasks,month,setMonth,r
      <footer className="footer"><span>WERK HOME © 2026 · Nossa vida, nosso legado</span><span><ShieldCheck size={14}/> Dados compartilhados apenas entre os acessos autorizados</span></footer>
     </main>
    </div>
-   <nav className="mobile-nav" aria-label="Navegação para celular">{nav.map(item=><button type="button" key={item.id} onClick={()=>setTab(item.id)} className={tab===item.id?"active":""}><item.Icon size={21}/><small>{item.label==="Orçamento e metas"?"Metas":item.label==="Visão geral"?"Início":item.label==="Rotina da casa"?"Rotina":"Registros"}</small></button>)}</nav>
+   <nav className="mobile-nav" aria-label="Navegação para celular">{nav.map(item=><button type="button" key={item.id} onClick={()=>setTab(item.id)} className={tab===item.id?"active":""}><item.Icon size={21}/><small>{item.label==="Orçamento e metas"?"Metas":item.label==="Visão geral"?"Início":item.label==="Rotina da casa"?"Rotina":item.label==="Contas fixas"?"Fixas":"Registros"}</small></button>)}</nav>
    {modal&&<Dialog title={modal.kind==="entry"?(modal.record?"Editar lançamento":"Novo lançamento"):modal.kind==="budget"?"Orçamento de "+modal.category:modal.kind==="goal"?(modal.record?"Editar meta":"Nova meta familiar"):(modal.record?"Editar tarefa":"Nova tarefa")} subtitle={modal.kind==="entry"?"O lançamento ficará disponível para os dois acessos.":null} onClose={closeModal}>
      {modal.kind==="entry"&&<TransactionForm entry={modal.record} members={members} profile={profile} onSubmit={saveRecord} busy={busy}/>}
      {modal.kind==="budget"&&<BudgetForm month={month} category={modal.category} existing={modal.record} onSubmit={saveRecord} busy={busy}/>}
@@ -262,6 +265,7 @@ export default function App(){
  const [budgets,setBudgets]=useState([]);
  const [goals,setGoals]=useState([]);
  const [tasks,setTasks]=useState([]);
+ const [fixedBills,setFixedBills]=useState([]);
  const [loading,setLoading]=useState(false);
  const [issue,setIssue]=useState("");
  useEffect(()=>{
@@ -284,24 +288,25 @@ export default function App(){
   if(!profile?.family_id||!familyStore)return;
   setLoading(true);setIssue("");
   const from=month+"-01",to=monthAfter(month)+"-01";
-  const [people,records,budgetRows,goalRows,taskRows]=await Promise.all([
+  const [people,records,budgetRows,goalRows,taskRows,fixedRows]=await Promise.all([
    familyStore.from("family_members").select("user_id,display_name,role").eq("family_id",profile.family_id).eq("active",true),
    familyStore.from("transactions").select("*").eq("family_id",profile.family_id).gte("occurred_on",from).lt("occurred_on",to).order("occurred_on",{ascending:false}).limit(1000),
    familyStore.from("monthly_budgets").select("*").eq("family_id",profile.family_id).eq("month",from),
    familyStore.from("family_goals").select("*").eq("family_id",profile.family_id).order("created_at",{ascending:false}).limit(100),
    familyStore.from("family_tasks").select("*").eq("family_id",profile.family_id).order("created_at",{ascending:false}).limit(300),
+   familyStore.from("fixed_bills").select("*").eq("family_id",profile.family_id).order("due_day",{ascending:true}).limit(300),
   ]);
-  const errors=[people,records,budgetRows,goalRows,taskRows].filter(r=>r.error);
+  const errors=[people,records,budgetRows,goalRows,taskRows,fixedRows].filter(r=>r.error);
   if(errors.length){setIssue("Não foi possível carregar todos os dados. Confira sua conexão e atualize.");}
-  else{setMembers(people.data||[]);setEntries(records.data||[]);setBudgets(budgetRows.data||[]);setGoals(goalRows.data||[]);setTasks(taskRows.data||[]);}
+  else{setMembers(people.data||[]);setEntries(records.data||[]);setBudgets(budgetRows.data||[]);setGoals(goalRows.data||[]);setTasks(taskRows.data||[]);setFixedBills(fixedRows.data||[]);}
   setLoading(false);
  },[profile?.family_id,month]);
  useEffect(()=>{if(profile?.family_id)refresh();},[profile?.family_id,refresh]);
  async function logout(){if(familyStore)await familyStore.auth.signOut();setSession(null);}
- if(!configured)return <Dashboard preview profile={{display_name:"Família"}} members={[]} entries={[]} budgets={[]} goals={[]} tasks={[]} month={month} setMonth={setMonth} refresh={async()=>{}}/>;
+ if(!configured)return <Dashboard preview profile={{display_name:"Família"}} members={[]} entries={[]} budgets={[]} goals={[]} tasks={[]} fixedBills={[]} month={month} setMonth={setMonth} refresh={async()=>{}}/>;
  if(session===undefined||profile===undefined)return <div className="boot-screen"><div className="spinner"/><Logo/><p>Preparando nossa casa...</p></div>;
  if(!session)return <Login/>;
  if(!profile)return <PendingAccess email={session.user.email} logout={logout}/>;
  return <>{issue&&<div className="global-error" role="alert">{issue}<button onClick={refresh}><RefreshCw size={16}/> Tentar novamente</button></div>}
-  <Dashboard profile={profile} members={members} entries={entries} budgets={budgets} goals={goals} tasks={tasks} month={month} setMonth={setMonth} refresh={refresh} loading={loading} logout={logout}/></>;
+  <Dashboard profile={profile} members={members} entries={entries} budgets={budgets} goals={goals} tasks={tasks} fixedBills={fixedBills} month={month} setMonth={setMonth} refresh={refresh} loading={loading} logout={logout}/></>;
 }
