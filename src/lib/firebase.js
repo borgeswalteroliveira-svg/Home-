@@ -5,6 +5,7 @@ import {initializeApp} from "firebase/app";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut as firebaseSignOut} from "firebase/auth";
 import {getFirestore,collection,doc,getDocs,getDoc,addDoc,updateDoc,runTransaction} from "firebase/firestore";
 import {filterRows,budgetDocumentId} from "./query-utils.js";
+import {fixedBillDueDate,fixedBillTransactionId} from "./fixed-bills.js";
 
 const options={
  apiKey:import.meta.env.VITE_FIREBASE_API_KEY,
@@ -20,7 +21,7 @@ const familyId="home";
 const familyCollection=name=>collection(db,"families",familyId,name==="family_members"?"members":name);
 const recordRef=(name,id)=>doc(db,"families",familyId,name==="family_members"?"members":name,id);
 const userSession=user=>user?{user:{id:user.uid,email:user.email}}:null;
-const names=new Set(["family_members","transactions","monthly_budgets","family_goals","family_tasks"]);
+const names=new Set(["family_members","transactions","monthly_budgets","family_goals","family_tasks","fixed_bills"]);
 
 class TableRequest{
  constructor(table){if(!names.has(table))throw Error("Coleção indisponível.");this.table=table;this.filters=[];this.ordering=null;this.maximum=2000;this.single=false;this.operation="read";this.payload=null;}
@@ -98,5 +99,31 @@ export const familyStore=app?{
   },
   signOut:()=>firebaseSignOut(auth),
  },
- from:table=>new TableRequest(table)
+ from:table=>new TableRequest(table),
+ /** Cria uma ocorrência mensal pendente, de maneira idempotente entre celulares. */
+ async registerFixedBillMonth(billId,month){
+  try{
+   if(!auth?.currentUser)throw Error("Acesso não autenticado.");
+   const billRef=recordRef("fixed_bills",billId);
+   const txRef=recordRef("transactions",fixedBillTransactionId(billId,month));
+   const now=new Date().toISOString();
+   const result=await runTransaction(db,async tx=>{
+     const billDoc=await tx.get(billRef);
+     if(!billDoc.exists())throw Error("Conta fixa não encontrada.");
+     const bill=billDoc.data();
+     if(!bill.active||bill.family_id!==familyId)throw Error("Esta conta fixa está inativa.");
+     const existing=await tx.get(txRef);
+     if(existing.exists())return {created:false};
+     const due=fixedBillDueDate(month,bill.due_day);
+     tx.set(txRef,{
+       family_id:familyId,kind:"expense",title:bill.title,category:bill.category,
+       amount_cents:bill.amount_cents,occurred_on:due,due_on:due,
+       is_settled:false,paid_by:null,notes:bill.notes??null,
+       created_by:auth.currentUser.uid,created_at:now,updated_at:now
+     });
+     return {created:true};
+   });
+   return {data:result,error:null};
+  }catch(error){return {data:null,error};}
+ }
 }:null;
