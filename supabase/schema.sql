@@ -186,6 +186,6 @@ create policy tasks_delete on public.family_tasks for delete to authenticated
 -- insert into public.families(name) values('Nossa família') returning id;
 -- [Depois de criar/convidar os dois usuários em Auth > Users:]
 -- insert into public.family_members(user_id,family_id,display_name,role)
--- select id,'<UUID FAMÍLIA>'::uuid,'Walter','owner' from auth.users where email='<EMAIL REAL DO WALTER>';
+-- select id,'<UUID FAMÍLIA>'::uuid,'Pessoa 1','owner' from auth.users where email='<EMAIL REAL DO WALTER>';
 -- insert into public.family_members(user_id,family_id,display_name,role)
--- select id,'<UUID FAMÍLIA>'::uuid,'Nayane','member' from auth.users where email='<EMAIL REAL DA NAYANE>';
+-- select id,'<UUID FAMÍLIA>'::uuid,'Pessoa 2','member' from auth.users where email='<EMAIL REAL DA NAYANE>';
