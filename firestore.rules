@@ -77,6 +77,17 @@ service cloud.firestore {
         && data.done is bool;
     }
 
+    function validFixedBill(data) {
+      return data.keys().hasOnly(['family_id','created_by','created_at','updated_at','title','category','amount_cents','due_day','responsible_id','active','notes'])
+        && data.keys().hasAll(['family_id','created_by','created_at','updated_at','title','category','amount_cents','due_day','responsible_id','active','notes'])
+        && textBetween(data.title,2,120)
+        && textBetween(data.category,2,60)
+        && amount(data.amount_cents,false)
+        && data.due_day is int && data.due_day >= 1 && data.due_day <= 31
+        && person(data.responsible_id)
+        && data.active is bool
+        && (data.notes == null || textBetween(data.notes,0,800));
+    }
     match /families/{familyId} {
       allow read, write: if false;
     }
@@ -117,6 +128,14 @@ service cloud.firestore {
         && validTask(request.resource.data);
       allow update: if familyId == 'home' && unchangedIdentity(request.resource.data)
         && validTask(request.resource.data);
+      allow delete: if false;
+    }
+    match /families/{familyId}/fixed_bills/{id} {
+      allow read: if familyId == 'home' && member();
+      allow create: if familyId == 'home' && created(request.resource.data)
+        && validFixedBill(request.resource.data);
+      allow update: if familyId == 'home' && unchangedIdentity(request.resource.data)
+        && validFixedBill(request.resource.data);
       allow delete: if false;
     }
     match /{document=**} {
